@@ -1,0 +1,94 @@
+name: macOS package
+
+on:
+  workflow_dispatch:
+    inputs:
+      arch:
+        description: macOS architecture
+        type: choice
+        options:
+          - arm64
+          - amd64
+        default: arm64
+      env:
+        description: APP_ENV
+        type: choice
+        options:
+          - pre
+          - dev
+          - stable
+        default: pre
+
+concurrency:
+  group: macos-package-${{ github.ref }}-${{ inputs.arch }}-${{ inputs.env }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  FLUTTER_VERSION: '3.50.2'
+  GO_VERSION: '1.27.3'
+  CA_BUNDLE: cacert-2026-09-25.pem
+  CA_BUNDLE_SHA256: a41b5d356aea97a529fe27e0f7316d2f9d946d75927476cf9cf1b90637d00505
+
+jobs:
+  package:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Fetch CA certificates
+        shell: bash
+        run: |
+          bundle=concord/assets/ca-certificates.crt
+          curl -fsSL --retry 3 -o "$bundle" "https://curl.se/ca/$CA_BUNDLE"
+          echo "$CA_BUNDLE_SHA256  $bundle" | sha256sum -c -
+
+      - name: Setup Rust cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: macos-package
+          workspaces: |
+            services/helper
+            plugins/rust_api/rust
+          cache-directories: .dart_tool/hooks_runner
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+
+      - name: Setup Xcode
+        run: |
+          sudo xcode-select -s /Applications/Xcode_26.3.app || sudo xcode-select -s /Applications/Xcode_26.2.app
+          xcodebuild -version
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: true
+          cache-dependency-path: concord/crates/tsnet/go/go.sum
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Disable Impeller on Intel macOS
+        if: inputs.arch == 'amd64'
+        run: plutil -replace FLTEnableImpeller -bool NO macos/Runner/Info.plist
+
+      - name: Build package
+        run: dart tool/package.dart macos --arch ${{ inputs.arch }} --env ${{ inputs.env }} -v
+
+      - name: Upload
+        uses: actions/upload-artifact@v4
+        with:
+          name: FlClash-macos-${{ inputs.arch }}-${{ inputs.env }}
+          path: ./dist
+          if-no-files-found: error

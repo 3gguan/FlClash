@@ -60,13 +60,13 @@ void main() {
     test('no decimal places', () {
       final result = 1536.shortTraffic;
       expect(result.value, '2');
-      expect(result.unit, ' KB');
+      expect(result.unit, 'K');
     });
 
     test('bytes', () {
       final result = 500.shortTraffic;
       expect(result.value, '500');
-      expect(result.unit, ' B');
+      expect(result.unit, 'B');
     });
   });
 }

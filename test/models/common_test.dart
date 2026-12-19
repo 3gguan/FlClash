@@ -141,7 +141,7 @@ void main() {
     test('formats tray title and total speed', () {
       const traffic = Traffic(up: 1024, down: 2048);
 
-      expect(traffic.trayTitle, '1 KB/s\n2 KB/s');
+      expect(traffic.trayTitle, '1K/s\n2K/s');
       expect(traffic.speed, 3072);
     });
   });

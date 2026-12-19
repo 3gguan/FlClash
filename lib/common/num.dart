@@ -43,7 +43,7 @@ extension NumExt on num {
     }
     return TrafficShow(
       value: size.toStringAsFixed(0),
-      unit: ' ${units[unitIndex].name}',
+      unit: units[unitIndex].name.substring(0, 1),
     );
   }
 }

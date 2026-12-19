@@ -17,9 +17,10 @@ use objc2_foundation::{
     NSArray, NSAttributedString, NSAttributedStringKey, NSData, NSDictionary, NSObject, NSPoint,
     NSRect, NSSize, NSString,
 };
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
 
-const TITLE_MIN_WIDTH: f64 = 42.0;
+// Widest four-digit reading at TITLE_FONT_SIZE, e.g. "1024M/s".
+const TITLE_WIDTH: f64 = 37.0;
 const TITLE_FONT_SIZE: f64 = 8.75;
 const TITLE_LINE_HEIGHT: f64 = 9.0;
 
@@ -151,7 +152,8 @@ impl ContentView {
         title.setHidden(true);
         let stack = NSStackView::new(mtm);
         stack.setOrientation(NSUserInterfaceLayoutOrientation::Horizontal);
-        stack.setSpacing(6.0);
+        // The 18 pt tray glyph leaves about 2.75 pt of transparent margin on each side.
+        stack.setSpacing(-3.0);
         stack.setDistribution(NSStackViewDistribution::EqualSpacing);
 
         let this = Self::alloc(mtm).set_ivars(ContentIvars {
@@ -169,11 +171,11 @@ impl ContentView {
             ivars
                 .stack
                 .leadingAnchor()
-                .constraintEqualToAnchor_constant(&view.leadingAnchor(), 8.0),
+                .constraintEqualToAnchor_constant(&view.leadingAnchor(), 0.0),
             ivars
                 .stack
                 .trailingAnchor()
-                .constraintEqualToAnchor_constant(&view.trailingAnchor(), -8.0),
+                .constraintEqualToAnchor_constant(&view.trailingAnchor(), -3.0),
             ivars
                 .stack
                 .topAnchor()
@@ -197,10 +199,6 @@ impl ContentView {
                 NSLayoutPriorityRequired,
                 NSLayoutConstraintOrientation::Horizontal,
             );
-        activate(&[ivars
-            .title
-            .widthAnchor()
-            .constraintGreaterThanOrEqualToConstant(TITLE_MIN_WIDTH)]);
         view
     }
 
@@ -244,7 +242,6 @@ impl ContentView {
 
 pub(super) struct TitleIvars {
     lines: RefCell<Vec<Retained<NSAttributedString>>>,
-    width: Cell<f64>,
 }
 
 define_class!(
@@ -262,7 +259,7 @@ define_class!(
 
         #[unsafe(method(intrinsicContentSize))]
         fn intrinsic_content_size(&self) -> NSSize {
-            NSSize::new(self.ivars().width.get(), unsafe { NSViewNoIntrinsicMetric })
+            NSSize::new(TITLE_WIDTH, unsafe { NSViewNoIntrinsicMetric })
         }
 
         // Line boxes carry descender space, so centring them leaves the digits high.
@@ -300,14 +297,12 @@ impl TitleView {
     fn new(mtm: MainThreadMarker) -> Retained<Self> {
         let this = Self::alloc(mtm).set_ivars(TitleIvars {
             lines: RefCell::new(Vec::new()),
-            width: Cell::new(TITLE_MIN_WIDTH),
         });
         unsafe { msg_send![super(this), initWithFrame: NSRect::ZERO] }
     }
 
     fn set_title(&self, title: &str) -> bool {
         let was_hidden = self.isHidden();
-        let previous_width = self.ivars().width.get();
         let lines: Vec<_> = if title.is_empty() {
             Vec::new()
         } else {
@@ -323,22 +318,12 @@ impl TitleView {
                 })
                 .collect()
         };
-        let text_width = lines
-            .iter()
-            .map(|line| line.size().width.ceil())
-            .fold(0.0, f64::max);
-        let width = TITLE_MIN_WIDTH.max(text_width);
         if let Ok(mut current) = self.ivars().lines.try_borrow_mut() {
             *current = lines;
         }
         self.setNeedsDisplay(true);
-        self.ivars().width.set(width);
         self.setHidden(title.is_empty());
-        let width_changed = width != previous_width;
-        if width_changed {
-            self.invalidateIntrinsicContentSize();
-        }
-        was_hidden != self.isHidden() || width_changed
+        was_hidden != self.isHidden()
     }
 }
 
